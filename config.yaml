@@ -1,0 +1,175 @@
+app:
+  name: "Hautbois-Transformer"
+  version: "0.2"
+
+dependencies:
+  python: ">=3.10"
+  pip_packages:
+    symusic: ">=0.1.6"
+    partitura: ">=1.3.0"
+    miditok: ">=3.0.0"
+    muspy: ">=0.5.0"
+
+pipeline:
+  stages:
+    - name: "ingestion_normalisation"
+      tool: "symusic"
+      goals:
+        - "Lecture MIDI note-level ultra-rapide"
+        - "Unifier TPB/tempi/signatures; corriger overlaps/doublons"
+      outputs:
+        - "./data_clean/<piece>.mid"
+
+    - name: "structuration_score"
+      tool: "partitura"
+      goals:
+        - "Découper en mesures/voix; détecter anacrouses"
+        - "Préparer fenêtres (8/12/16 mesures) + halo"
+      outputs:
+        - "./analysis/<piece>.json"
+
+    - name: "tokenisation_voix_cible"
+      tool: "miditok"
+      params:
+        scheme: "per-voice"
+        target_voice: "Hautbois"
+        tuplet_support: [3, 5, 7]
+        encode_tuplets: "explicit_durations"
+        include_tokens: ["Bar","TimeSig","Tempo","Pitch","Dur","Vel","Rest","Tie","PhraseStart","PhraseEnd"]
+      outputs:
+        - "./tokens/voice_hautbois/<window_id>.tok"
+
+    - name: "resume_contexte_multi_voix"
+      tool: "partitura"
+      goals:
+        - "Résumé compact par temps fort/faible: densité, registre, PC-hist, tenues"
+      outputs:
+        - "./tokens/context/<window_id>.ctx"
+
+    - name: "datasets_evaluation"
+      tool: "muspy"
+      goals:
+        - "Assembler splits train/val/test (by-window-with-gap)"
+        - "Calcul métriques (n-grammes intervalles/rythmes, PC-profile, sustain_ratio)"
+      outputs:
+        - "./splits/*.txt"
+        - "./experiments/<exp>/metrics.json"
+
+dataset:
+  target_voice: "Hautbois"
+  order_of_tracks:
+    - "Voix"
+    - "Hautbois"
+    - "Clarinet en Bb"
+    - "Bass clarinet"
+    - "Bassoon"
+    - "Trumpet in Bb"
+    - "Tenor sax"
+    - "Acoustic bass"
+    - "Drum set"
+  instrument_ranges:
+    "Hautbois": [60, 81]
+    "Voix": [53, 72]
+    "Clarinet en Bb": [52, 93]
+    "Bass clarinet": [38, 79]
+    "Bassoon": [34, 76]
+    "Trumpet in Bb": [54, 86]
+    "Tenor sax": [46, 74]
+    "Acoustic bass": [28, 72]
+    "Drum set": [35, 81]
+  drums_gm_mapping:
+    "Grosse caisse": 36
+    "Caisse claire": 38
+    "Rimshot": 37
+    "Charleston fermé": 42
+    "Charleston ouvert": 46
+    "Charleston pédale": 44
+    "Tom basse": 41
+    "Tom médium": 45
+    "Tom alto": 50
+    "Crash": 49
+    "Ride": 51
+
+quantization:
+  micro_timing: false
+  tuplet_support: [3, 5, 7]
+  grid_strategy: "per-bar-lcm"
+  base_tpb: 480
+  encode_tuplets: "explicit_durations"
+  validate_bar_sums: true
+
+windowing:
+  length_bars: 12
+  stride_bars: 4
+  context_halo_bars: 1
+  bar_markers: true
+  pickup_marker: true
+  include_tempo_and_timesig: true
+
+context_summary:
+  mode: "per-beat-compact"
+  features:
+    density: true
+    register_profile: ["grave","medium","aigu"]
+    pitch_class_histogram: true
+    long_sustains_flag: true
+    accent_profile: true
+  voices_in_context: "all_except_target"
+  compression: "low"
+
+tokenization:
+  scheme: "per-voice"
+  vocabulary:
+    include: ["Bar","TimeSig","Tempo","Pitch","Dur","Vel","Rest","Tie","PhraseStart","PhraseEnd","Cond:Motif","Cond:Contour"]
+  pitch_range_enforce:
+    target: [60, 81]
+    soft_edges: [62, 79]
+
+training:
+  objective: "autoregressive"
+  condition_on_context: true
+  curriculum:
+    start_on_clear_passages: true
+    progress_to_dense_tuplets: true
+  splits:
+    strategy: "by-window-with-gap"
+    train_ratio: 0.8
+    val_ratio: 0.1
+    test_ratio: 0.1
+    contiguous_gap_bars: 4
+
+inference:
+  max_bars: 64  # Augmenté pour générer des morceaux complets
+  sampling:
+    temperature: 0.9
+    top_p: 0.9
+    retry_on_invalid_bar: true
+  controls:
+    ambitus_mode: "centered"
+    sustain_rate: "standard"
+    rhythmic_motif:
+      enabled: false
+      id: null
+      strength: "soft"
+    melodic_contour:
+      enabled: false
+      type: "Arc"
+      strength: "soft"
+
+evaluation:
+  metrics:
+    interval_ngrams: [1,2,3]
+    rhythm_ngrams: [1,2,3]
+    pitch_class_profile_divergence: true
+    sustain_ratio: true
+    repetition_rate: true
+  ab_test:
+    window_bars: 8
+    render_midi: true
+
+logging:
+  save_cleaning_reports: true
+  save_token_stats: true
+  save_context_summaries: true
+  experiment_name: "exp01_small_decoder"
+  seed: 42

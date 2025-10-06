@@ -1,0 +1,84 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# PyTorch
+*.pt
+*.pth
+*.ckpt
+
+# Jupyter
+.ipynb_checkpoints
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Generated data (keep structure, ignore content)
+data_clean/*.mid
+data_clean/*.midi
+analysis/*.json
+tokens/**/*.json
+tokens/**/*.tok
+checkpoints/*.pt
+
+# Out folder - only MIDI files (no JSON)
+out/*.mid
+out/*.midi
+out/rule_based/*.mid
+out/transformer/*.mid
+
+# Metadata folder - JSON files only
+metadata/*.json
+
+# Old folders (deprecated)
+out_model/
+comparison_output/
+
+# Keep directory structure
+!data_clean/.gitkeep
+!analysis/.gitkeep
+!tokens/voice_hautbois/.gitkeep
+!tokens/context/.gitkeep
+!checkpoints/.gitkeep
+!out/.gitkeep
+
+# Experiments
+experiments/
+splits/
+
+# Temporary files
+*.tmp
+*.bak
